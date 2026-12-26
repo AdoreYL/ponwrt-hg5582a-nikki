@@ -57,23 +57,22 @@ jobs:
           cd ponwrt
           echo "PONWRT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
-      - name: Cache downloads
-        uses: actions/cache@v4
+      - name: Restore downloads cache
+        uses: actions/cache/restore@v4
         with:
           path: ponwrt/dl
-          key: ponwrt-dl-hg5382a-${{ hashFiles('ponwrt/feeds.conf.default', 'ponwrt/configs/an7581.config') }}
+          key: ponwrt-dl-hg5382a-${{ env.PONWRT_SHA }}
           restore-keys: |
             ponwrt-dl-hg5382a-
 
       - name: Install feeds
         working-directory: ponwrt
         run: |
-          if [ ! -f include/rust-package.mk ]; then
-            sed -i 's|^src-git packages https://github.com/immortalwrt/packages.git$|src-git packages https://github.com/immortalwrt/packages.git^0f57d470941fd1742ca8fb24f0c1a54e539e9afb|' feeds.conf.default
-          fi
+          sed -i 's|^src-git packages https://github.com/immortalwrt/packages.git$|src-git packages https://github.com/immortalwrt/packages.git^0f57d470941fd1742ca8fb24f0c1a54e539e9afb|' feeds.conf.default
+          grep '^src-git packages ' feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          test -f feeds/packages/lang/rust/rust-package.mk || test -f include/rust-package.mk
+          test -f feeds/packages/lang/rust/rust-package.mk
 
       - name: Configure single-device HG5382A + kmod-dummy
         working-directory: ponwrt
@@ -94,7 +93,9 @@ jobs:
             CONFIG_PACKAGE_kmod-tun \
             CONFIG_PACKAGE_kmod-nft-tproxy \
             CONFIG_PACKAGE_kmod-nft-socket \
-            CONFIG_PACKAGE_kmod-inet-diag; do
+            CONFIG_PACKAGE_kmod-inet-diag \
+            CONFIG_PACKAGE_airoha-pond \
+            CONFIG_PACKAGE_airoha-ponctl; do
             if ! grep -q "^${sym}=y$" .config; then
               echo "::error::Missing expected config symbol: ${sym}=y"
               grep -E "^#? ?${sym}[ =]" .config || true
@@ -103,8 +104,8 @@ jobs:
           done
           echo "All required symbols verified in .config"
 
-      - name: Cache compiler output
-        uses: actions/cache@v4
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
         with:
           path: ponwrt/.ccache
           key: ponwrt-ccache-hg5382a-min-${{ env.PONWRT_SHA }}
@@ -115,9 +116,23 @@ jobs:
         working-directory: ponwrt
         run: make download -j"$(nproc)"
 
+      - name: Save downloads cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ponwrt/dl
+          key: ponwrt-dl-hg5382a-${{ env.PONWRT_SHA }}-${{ github.run_id }}
+
       - name: Build firmware
         working-directory: ponwrt
         run: make -j"$(nproc)" || make -j1 V=s
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ponwrt/.ccache
+          key: ponwrt-ccache-hg5382a-min-${{ env.PONWRT_SHA }}-${{ github.run_id }}
 
       - name: Collect firmware artifacts
         run: |
