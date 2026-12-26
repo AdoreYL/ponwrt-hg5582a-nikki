@@ -68,8 +68,12 @@ jobs:
       - name: Install feeds
         working-directory: ponwrt
         run: |
+          if [ ! -f include/rust-package.mk ]; then
+            sed -i 's|^src-git packages https://github.com/immortalwrt/packages.git$|src-git packages https://github.com/immortalwrt/packages.git^0f57d470941fd1742ca8fb24f0c1a54e539e9afb|' feeds.conf.default
+          fi
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          test -f feeds/packages/lang/rust/rust-package.mk || test -f include/rust-package.mk
 
       - name: Configure single-device HG5382A + kmod-dummy
         working-directory: ponwrt
