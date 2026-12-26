@@ -81,6 +81,7 @@ jobs:
           CONFIG_CCACHE=y
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5382a=y
           CONFIG_PACKAGE_kmod-dummy=y
+          CONFIG_PACKAGE_mihomo-meta=y
           CONFIG_PACKAGE_nikki=y
           CONFIG_PACKAGE_luci-app-nikki=y
           CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=y
@@ -90,10 +91,10 @@ jobs:
           for sym in \
             CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5382a \
             CONFIG_PACKAGE_kmod-dummy \
+            CONFIG_PACKAGE_mihomo-meta \
             CONFIG_PACKAGE_nikki \
             CONFIG_PACKAGE_luci-app-nikki \
-            CONFIG_PACKAGE_luci-i18n-nikki-zh-cn \
-            CONFIG_PACKAGE_mihomo; do
+            CONFIG_PACKAGE_luci-i18n-nikki-zh-cn; do
             if ! grep -q "^${sym}=y$" .config; then
               echo "::error::Missing expected config symbol: ${sym}=y"
               grep -E "^#? ?${sym}[ =]" .config || true
