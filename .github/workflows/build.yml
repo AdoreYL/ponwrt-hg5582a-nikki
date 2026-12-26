@@ -1,4 +1,4 @@
-name: Build PonWrt HG5582A Nikki
+name: Build PonWrt HG5582A kmod-dummy
 
 on:
   workflow_dispatch:
@@ -18,20 +18,21 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-hg5582a-nikki
+  group: build-hg5582a-kmod-dummy
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Build fiberhome_hg5382a (kmod-dummy + nikki)
+    name: Build fiberhome_hg5382a (kmod-dummy only)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     steps:
       - name: Free build space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules /usr/local/.ghcup
           sudo apt-get clean
+          df -h
 
       - name: Install build dependencies
         env:
@@ -64,14 +65,13 @@ jobs:
           restore-keys: |
             ponwrt-dl-hg5382a-
 
-      - name: Add nikki feed and install feeds
+      - name: Install feeds
         working-directory: ponwrt
         run: |
-          echo "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Configure single-device HG5382A + kmod-dummy + nikki
+      - name: Configure single-device HG5382A + kmod-dummy
         working-directory: ponwrt
         run: |
           sed -E 's/^(CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_[^=]+)=y$/# \1 is not set/' \
@@ -81,20 +81,16 @@ jobs:
           CONFIG_CCACHE=y
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5382a=y
           CONFIG_PACKAGE_kmod-dummy=y
-          CONFIG_PACKAGE_mihomo-meta=y
-          CONFIG_PACKAGE_nikki=y
-          CONFIG_PACKAGE_luci-app-nikki=y
-          CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=y
           EOF
           ./scripts/kconfig.pl + + .config.base configs/release.config .config.custom > .config
           make defconfig
           for sym in \
             CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5382a \
             CONFIG_PACKAGE_kmod-dummy \
-            CONFIG_PACKAGE_mihomo-meta \
-            CONFIG_PACKAGE_nikki \
-            CONFIG_PACKAGE_luci-app-nikki \
-            CONFIG_PACKAGE_luci-i18n-nikki-zh-cn; do
+            CONFIG_PACKAGE_kmod-tun \
+            CONFIG_PACKAGE_kmod-nft-tproxy \
+            CONFIG_PACKAGE_kmod-nft-socket \
+            CONFIG_PACKAGE_kmod-inet-diag; do
             if ! grep -q "^${sym}=y$" .config; then
               echo "::error::Missing expected config symbol: ${sym}=y"
               grep -E "^#? ?${sym}[ =]" .config || true
@@ -107,9 +103,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ponwrt/.ccache
-          key: ponwrt-ccache-hg5382a-${{ env.PONWRT_SHA }}
+          key: ponwrt-ccache-hg5382a-min-${{ env.PONWRT_SHA }}
           restore-keys: |
-            ponwrt-ccache-hg5382a-
+            ponwrt-ccache-hg5382a-min-
 
       - name: Download sources
         working-directory: ponwrt
@@ -137,7 +133,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ponwrt-hg5582a-nikki
+          name: ponwrt-hg5582a-kmod-dummy
           path: release/*
           if-no-files-found: error
           retention-days: 14
@@ -146,8 +142,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="hg5582a-nikki-$(date -u +%Y%m%d-%H%M)"
+          TAG="hg5582a-kmod-dummy-$(date -u +%Y%m%d-%H%M)"
           gh release create "$TAG" release/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "PonWrt HG5582A + nikki ($PONWRT_SHA)" \
-            --notes "基于 pbs05/ponwrt ($PONWRT_SHA) 编译，仅包含 \`fiberhome_hg5382a\`，已开启 \`CONFIG_PACKAGE_kmod-dummy=y\` 并内置 \`nikki\` / \`luci-app-nikki\` / \`luci-i18n-nikki-zh-cn\`。"
+            --title "PonWrt HG5582A + kmod-dummy ($PONWRT_SHA)" \
+            --notes "基于 pbs05/ponwrt ($PONWRT_SHA) 官方源码精简编译，仅包含 \`fiberhome_hg5382a\`，额外启用 \`CONFIG_PACKAGE_kmod-dummy=y\`（未预装第三方插件，刷入后通过 official \`feed.sh\` + \`apk add nikki luci-app-nikki luci-i18n-nikki-zh-cn\` 安装）。"
